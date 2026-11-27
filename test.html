@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Crane Designer — Engineering Drawing Viewer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: #e9ecef; color: #222; overflow: hidden; }
+    header { background: linear-gradient(135deg, #1a3d6b 0%, #2a5a8f 100%); color: #fff; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+    header h1 { font-size: 17px; font-weight: 600; }
+    header small { opacity: .75; font-weight: 400; margin-left: 8px; }
+    header .right { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+    header .badge { background: rgba(255,255,255,.15); padding: 3px 9px; border-radius: 10px; font-size: 11px; }
+
+    .layout { display: grid; grid-template-columns: 290px 1fr; gap: 10px; padding: 10px; height: calc(100vh - 50px); }
+
+    .panel { background: #fff; border: 1px solid #ccd0d5; border-radius: 6px; padding: 14px; overflow-y: auto; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    .panel h2 { font-size: 12px; color: #1a3d6b; border-bottom: 2px solid #1a3d6b; padding-bottom: 5px; margin-bottom: 12px; letter-spacing: 1px; font-weight: 700; }
+    .field { margin-bottom: 11px; }
+    .field label { display: block; font-size: 11.5px; color: #495057; margin-bottom: 3px; font-weight: 600; }
+    .field input, .field select { width: 100%; padding: 7px 9px; border: 1px solid #ced4da; border-radius: 4px; font-size: 13px; font-family: inherit; background: #fff; }
+    .field input:focus, .field select:focus { outline: none; border-color: #1a3d6b; box-shadow: 0 0 0 2px rgba(26,61,107,.15); }
+    .field .hint { font-size: 10.5px; color: #888; margin-top: 2px; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .status { padding: 7px 10px; background: #d4edda; color: #155724; border-radius: 4px; font-size: 11.5px; margin-top: 10px; border-left: 3px solid #28a745; }
+    .status.err { background: #f8d7da; color: #721c24; border-left-color: #dc3545; }
+    .section-divider { margin: 14px 0 8px; padding-top: 10px; border-top: 1px dashed #ddd; font-size: 10.5px; color: #868e96; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; }
+    .derived { font-size: 11px; color: #495057; line-height: 1.7; background: #f8f9fa; padding: 8px 10px; border-radius: 4px; border-left: 3px solid #6c757d; }
+    .derived b { color: #1a3d6b; }
+
+    .drawing-area { background: #fff; border: 1px solid #ccd0d5; border-radius: 6px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    .toolbar { background: #f8f9fa; border-bottom: 1px solid #e5e5e5; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .toolbar .left, .toolbar .right { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: #495057; }
+    .toolbar button { background: #fff; border: 1px solid #ced4da; padding: 5px 10px; border-radius: 4px; font-size: 12px; cursor: pointer; color: #495057; display: inline-flex; align-items: center; gap: 4px; }
+    .toolbar button:hover { background: #e9ecef; border-color: #adb5bd; }
+    .toolbar button.primary { background: #1a3d6b; color: #fff; border-color: #1a3d6b; }
+    .toolbar button.primary:hover { background: #2a5a8f; }
+    .toolbar .divider { width: 1px; background: #ddd; margin: 0 4px; align-self: stretch; }
+
+    #svgWrap { flex: 1; overflow: auto; background:
+      linear-gradient(135deg, #f8f9fa 25%, transparent 25%) -10px 0,
+      linear-gradient(225deg, #f8f9fa 25%, transparent 25%) -10px 0,
+      linear-gradient(315deg, #f8f9fa 25%, transparent 25%),
+      linear-gradient(45deg, #f8f9fa 25%, transparent 25%);
+      background-size: 20px 20px;
+      background-color: #f1f3f5;
+      position: relative;
+    }
+    #svgContainer { padding: 20px; display: flex; justify-content: center; align-items: flex-start; min-height: 100%; }
+    #svgContainer svg { background: #fffef7; box-shadow: 0 4px 20px rgba(0,0,0,.15); max-width: 100%; height: auto; display: block; transition: transform .15s ease; transform-origin: top left; }
+
+    .preset-btn { display: inline-block; padding: 4px 8px; margin: 2px; background: #e9ecef; border: 1px solid #ced4da; border-radius: 4px; font-size: 11px; cursor: pointer; }
+    .preset-btn:hover { background: #d4dbe3; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>🏗️ Parametric Overhead Crane Designer</h1>
+      <small>Engineering Drawing Generator · Single Girder EOT</small>
+    </div>
+    <div class="right">
+      <span class="badge">v0.2 · SVG Engine</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="panel">
+      <h2>INPUT PARAMETERS</h2>
+
+      <div class="field">
+        <label>Design Name</label>
+        <input type="text" id="name" value="Warehouse Crane A">
+      </div>
+
+      <div class="field">
+        <label>Quick Presets</label>
+        <div>
+          <span class="preset-btn" data-preset="light">Light 2t</span>
+          <span class="preset-btn" data-preset="std">Standard 10t</span>
+          <span class="preset-btn" data-preset="heavy">Heavy 25t</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Capacity (ton)</label>
+        <input type="number" id="capacity" value="10" min="1" max="50" step="1">
+        <div class="hint">1 – 50 tons</div>
+      </div>
+
+      <div class="field">
+        <label>Span (mm)</label>
+        <input type="number" id="span" value="25000" min="5000" max="40000" step="500">
+        <div class="hint">5 000 – 40 000 mm</div>
+      </div>
+
+      <div class="field">
+        <label>Lifting Height (mm)</label>
+        <input type="number" id="liftHeight" value="7900" min="3000" max="20000" step="100">
+        <div class="hint">3 000 – 20 000 mm</div>
+      </div>
+
+      <div class="row2">
+        <div class="field">
+          <label>Hook App. L (mm)</label>
+          <input type="number" id="hookL" value="920" min="500" max="3000" step="10">
+        </div>
+        <div class="field">
+          <label>Hook App. R (mm)</label>
+          <input type="number" id="hookR" value="1150" min="500" max="3000" step="10">
+        </div>
+      </div>
+
+      <div class="field">
+        <label>Hoist Group (FEM)</label>
+        <select id="femGroup">
+          <option value="M4">M4 (Light duty)</option>
+          <option value="M5" selected>M5 (Standard)</option>
+          <option value="M6">M6 (Heavy duty)</option>
+          <option value="M7">M7 (Severe)</option>
+        </select>
+      </div>
+
+      <div id="status" class="status">✅ Change any value — drawing updates live.</div>
+
+      <div class="section-divider">Derived (Calculated)</div>
+      <div class="derived" id="derivedInfo">—</div>
+    </aside>
+
+    <section class="drawing-area">
+      <div class="toolbar">
+        <div class="left">
+          <button onclick="zoom(1.2)" title="Zoom In">🔍+</button>
+          <button onclick="zoom(0.833)" title="Zoom Out">🔍−</button>
+          <button onclick="resetZoom()" title="Fit to Screen">⊡ Fit</button>
+          <span id="zoomLabel" style="min-width:48px; text-align:center;">100%</span>
+          <div class="divider"></div>
+          <span>DRAWING NO. <strong style="color:#1a3d6b;" id="drawingNo">CRN-001</strong></span>
+        </div>
+        <div class="right">
+          <button onclick="downloadSVG()" title="Download SVG">⬇ SVG</button>
+          <button onclick="window.print()" title="Print">🖨 Print</button>
+          <button class="primary" onclick="alert('In .NET version this will POST to backend to save')">💾 Save</button>
+        </div>
+      </div>
+      <div id="svgWrap">
+        <div id="svgContainer"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ============================================================
+    // PRESETS
+    // ============================================================
+    const PRESETS = {
+      light: { capacity: 2,  span: 10000, liftHeight: 5000,  hookL: 600,  hookR: 700,  femGroup: 'M4', name: 'Light Duty 2t' },
+      std:   { capacity: 10, span: 25000, liftHeight: 7900,  hookL: 920,  hookR: 1150, femGroup: 'M5', name: 'Warehouse Crane A' },
+      heavy: { capacity: 25, span: 32000, liftHeight: 12000, hookL: 1200, hookR: 1400, femGroup: 'M6', name: 'Heavy Duty 25t' }
+    };
+
+    // ============================================================
+    // GEOMETRY RULES (all mm) — sources flagged
+    // ============================================================
+    function calcGeometry(p) {
+      return {
+        girderDepth:   Math.round(p.span / 15),                      // ESTIMATE: EOT rule-of-thumb
+        girderWidth:   Math.round(300 + p.capacity * 12),            // ESTIMATE: flange width
+        flangeThk:     80,                                            // ESTIMATE: typical flange thickness
+        webThk:        40,                                            // ESTIMATE
+        wallClearance: 235,                                           // From reference drawing
+        railExtra:     1500,                                          // Column above girder
+        trolleyW:      Math.round(1800 + p.capacity * 50),           // From reference (1046+1229 for 10t)
+        trolleyH:      500,
+        trolleyWheelR: 180,
+        hoistW:        Math.round(1000 + p.capacity * 30),
+        hoistH:        650,
+        hookSize:      Math.round(250 + p.capacity * 18),             // DIN 15400 approximate
+        endTruckL:     Math.round(2500 + p.capacity * 30),            // ESTIMATE
+        endTruckH:     600,
+        bridgeW:       Math.round(3500 + p.capacity * 40),            // From reference (~3900-4310)
+        wheelLoad:     Math.round((p.capacity + 8.9) * 9.81 / 4 * 10) / 10,
+        craneWeight:   Math.round((0.3 * p.span / 1000 + 2) * 10) / 10 // ESTIMATE
+      };
+    }
+
+    // ============================================================
+    // GLOBAL LAYOUT CONFIG
+    // ============================================================
+    const STROKE = { heavy: 40, med: 25, light: 15, dim: 20, hatch: 12, hidden: 20 };
+    const FONT   = { dim: 320, label: 400, title: 500, header: 650 };
+    const COLORS = { outline: '#1a1a1a', fill: '#fdfbf4', dim: '#1a3d6b', wall: '#d4c9a8', wallLine: '#5a4a2a', floor: '#999', hidden: '#999', construction: '#c0392b' };
+
+    // ============================================================
+    // SVG HELPERS
+    // ============================================================
+    function dimH(x1, x2, y, text, side = 'above') {
+      const extLen = 500;
+      const textOff = side === 'above' ? -140 : 380;
+      const extEndY = side === 'above' ? y + extLen - 300 : y - extLen + 300;
+      return `
+        <g>
+          <line x1="${x1}" y1="${extEndY}" x2="${x1}" y2="${y}" stroke="${COLORS.dim}" stroke-width="${STROKE.hatch}"/>
+          <line x1="${x2}" y1="${extEndY}" x2="${x2}" y2="${y}" stroke="${COLORS.dim}" stroke-width="${STROKE.hatch}"/>
+          <line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${COLORS.dim}" stroke-width="${STROKE.dim}" marker-start="url(#arr)" marker-end="url(#arr)"/>
+          <text x="${(x1+x2)/2}" y="${y + textOff}" text-anchor="middle" font-size="${FONT.dim}" fill="${COLORS.dim}" font-family="Consolas,monospace" font-weight="bold">${text}</text>
+        </g>`;
+    }
+
+    function dimV(y1, y2, x, text, side = 'right') {
+      const extLen = 500;
+      const extEndX = side === 'right' ? x - extLen + 300 : x + extLen - 300;
+      const textX = side === 'right' ? x + 180 : x - 180;
+      const rotateX = textX;
+      const midY = (y1 + y2) / 2;
+      return `
+        <g>
+          <line x1="${extEndX}" y1="${y1}" x2="${x}" y2="${y1}" stroke="${COLORS.dim}" stroke-width="${STROKE.hatch}"/>
+          <line x1="${extEndX}" y1="${y2}" x2="${x}" y2="${y2}" stroke="${COLORS.dim}" stroke-width="${STROKE.hatch}"/>
+          <line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${COLORS.dim}" stroke-width="${STROKE.dim}" marker-start="url(#arr)" marker-end="url(#arr)"/>
+          <text x="${textX}" y="${midY}" text-anchor="middle" font-size="${FONT.dim}" fill="${COLORS.dim}" font-family="Consolas,monospace" font-weight="bold" transform="rotate(-90 ${rotateX} ${midY})">${text}</text>
+        </g>`;
+    }
+
+    function viewTitle(x, y, text) {
+      return `<text x="${x}" y="${y}" font-size="${FONT.header}" fill="${COLORS.outline}" font-family="'Segoe UI',system-ui" font-weight="bold" letter-spacing="3">${text}</text>
+              <line x1="${x}" y1="${y + 150}" x2="${x + text.length * FONT.header * 0.5}" y2="${y + 150}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>`;
+    }
+
+    // ============================================================
+    // VIEW 1: FRONT ELEVATION
+    // ============================================================
+    function buildFrontView(p, g, ox, oy) {
+      const colTopY  = oy + 2500;
+      const girderTopY = colTopY + g.railExtra;
+      const girderBotY = girderTopY + g.girderDepth;
+      const hookMaxTopY = girderBotY + 500;
+      const floorY = hookMaxTopY + p.liftHeight;
+
+      const leftRailX = ox + 3500;
+      const rightRailX = leftRailX + p.span;
+      const centerX = (leftRailX + rightRailX) / 2;
+
+      // Hook position shown at ~55% down
+      const hookPosRatio = 0.55;
+      const hookBlockH = g.hookSize * 0.4;
+      const hookTopY = hookMaxTopY + hookPosRatio * (p.liftHeight - g.hookSize - 500);
+      const hookBlockBotY = hookTopY + hookBlockH;
+      const hookBodyH = g.hookSize * 0.55;
+      const hookNeckW = g.hookSize * 0.15;
+      const hookCurveR = g.hookSize * 0.22;
+
+      // Wall/column positions
+      const wallW = 700;
+      const leftWallX = leftRailX - g.wallClearance - wallW;
+      const rightWallX = rightRailX + g.wallClearance;
+
+      return `
+        <g id="frontView">
+          <!-- WALLS (hatched columns) -->
+          <rect x="${leftWallX}" y="${colTopY - 400}" width="${wallW}" height="${floorY - colTopY + 400}" fill="url(#brick)" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <rect x="${rightWallX}" y="${colTopY - 400}" width="${wallW}" height="${floorY - colTopY + 400}" fill="url(#brick)" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- FLOOR -->
+          <line x1="${leftWallX - 1000}" y1="${floorY}" x2="${rightWallX + wallW + 1000}" y2="${floorY}" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+          <rect x="${leftWallX - 1000}" y="${floorY}" width="${rightWallX + wallW + 1000 - (leftWallX - 1000)}" height="800" fill="url(#floor)" stroke="none"/>
+
+          <!-- CORBELS (brackets supporting rails) -->
+          <polygon points="${leftWallX + wallW},${colTopY + 400}
+                           ${leftRailX + 200},${colTopY + 400}
+                           ${leftRailX + 200},${colTopY + 800}
+                           ${leftWallX + wallW},${colTopY + 1200}"
+                   fill="#c9bb95" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <polygon points="${rightWallX},${colTopY + 400}
+                           ${rightRailX - 200},${colTopY + 400}
+                           ${rightRailX - 200},${colTopY + 800}
+                           ${rightWallX},${colTopY + 1200}"
+                   fill="#c9bb95" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- RAILS (vertical structure on columns) -->
+          <rect x="${leftRailX - 120}" y="${colTopY}" width="240" height="${girderBotY - colTopY}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <rect x="${rightRailX - 120}" y="${colTopY}" width="240" height="${girderBotY - colTopY}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- END STOPS (bumpers) -->
+          <rect x="${leftRailX - 180}" y="${colTopY}" width="360" height="400" fill="#f44336" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <rect x="${rightRailX - 180}" y="${colTopY}" width="360" height="400" fill="#f44336" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- GIRDER (I-beam with detail) -->
+          <g>
+            <!-- Top flange -->
+            <rect x="${leftRailX}" y="${girderTopY}" width="${p.span}" height="${g.flangeThk}" fill="#d9e2ea" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <!-- Bottom flange -->
+            <rect x="${leftRailX}" y="${girderBotY - g.flangeThk}" width="${p.span}" height="${g.flangeThk}" fill="#d9e2ea" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <!-- Web (two parallel lines) -->
+            <line x1="${leftRailX}" y1="${girderTopY + g.flangeThk}" x2="${rightRailX}" y2="${girderTopY + g.flangeThk}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+            <line x1="${leftRailX}" y1="${girderBotY - g.flangeThk}" x2="${rightRailX}" y2="${girderBotY - g.flangeThk}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+            <!-- Side caps -->
+            <line x1="${leftRailX}" y1="${girderTopY}" x2="${leftRailX}" y2="${girderBotY}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <line x1="${rightRailX}" y1="${girderTopY}" x2="${rightRailX}" y2="${girderBotY}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <!-- Stiffener marks (vertical lines inside web) -->
+            ${(() => {
+              const stiffCount = Math.floor(p.span / 2500);
+              let out = '';
+              for (let i = 1; i < stiffCount; i++) {
+                const x = leftRailX + (p.span * i) / stiffCount;
+                out += `<line x1="${x}" y1="${girderTopY + g.flangeThk + 20}" x2="${x}" y2="${girderBotY - g.flangeThk - 20}" stroke="${COLORS.outline}" stroke-width="${STROKE.hatch}" stroke-dasharray="100,60"/>`;
+              }
+              return out;
+            })()}
+          </g>
+
+          <!-- TROLLEY ASSEMBLY -->
+          <g>
+            <!-- Trolley wheels (sitting on top flange) -->
+            <circle cx="${centerX - g.trolleyW/2 + 350}" cy="${girderTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${centerX - g.trolleyW/2 + 350}" cy="${girderTopY}" r="${g.trolleyWheelR * 0.3}" fill="${COLORS.outline}"/>
+            <circle cx="${centerX + g.trolleyW/2 - 350}" cy="${girderTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${centerX + g.trolleyW/2 - 350}" cy="${girderTopY}" r="${g.trolleyWheelR * 0.3}" fill="${COLORS.outline}"/>
+
+            <!-- Trolley body -->
+            <rect x="${centerX - g.trolleyW/2}" y="${girderTopY - g.trolleyH - g.trolleyWheelR}" width="${g.trolleyW}" height="${g.trolleyH}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+            <!-- Trolley frame details -->
+            <line x1="${centerX - g.trolleyW/2 + 200}" y1="${girderTopY - g.trolleyH - g.trolleyWheelR}" x2="${centerX - g.trolleyW/2 + 200}" y2="${girderTopY - g.trolleyWheelR}" stroke="#666" stroke-width="${STROKE.light}"/>
+            <line x1="${centerX + g.trolleyW/2 - 200}" y1="${girderTopY - g.trolleyH - g.trolleyWheelR}" x2="${centerX + g.trolleyW/2 - 200}" y2="${girderTopY - g.trolleyWheelR}" stroke="#666" stroke-width="${STROKE.light}"/>
+
+            <!-- Hoist drum (inside trolley) -->
+            <circle cx="${centerX}" cy="${girderTopY - g.trolleyH/2 - g.trolleyWheelR}" r="${g.hoistH/2.2}" fill="none" stroke="${COLORS.outline}" stroke-width="${STROKE.med}" stroke-dasharray="80,40"/>
+            <circle cx="${centerX}" cy="${girderTopY - g.trolleyH/2 - g.trolleyWheelR}" r="${g.hoistH/4}" fill="${COLORS.outline}"/>
+
+            <!-- Motor housing on top -->
+            <rect x="${centerX - g.hoistW/3}" y="${girderTopY - g.trolleyH - g.trolleyWheelR - g.hoistH*0.55}" width="${g.hoistW/1.5}" height="${g.hoistH*0.55}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${centerX + g.hoistW/4}" cy="${girderTopY - g.trolleyH - g.trolleyWheelR - g.hoistH*0.27}" r="${g.hoistH*0.18}" fill="#aab8c5" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+          </g>
+
+          <!-- WIRE ROPES (double reeving) -->
+          <line x1="${centerX - 150}" y1="${girderBotY}" x2="${centerX - 150}" y2="${hookTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+          <line x1="${centerX + 150}" y1="${girderBotY}" x2="${centerX + 150}" y2="${hookTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+          <line x1="${centerX - 220}" y1="${girderBotY}" x2="${centerX - 220}" y2="${hookTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.hatch}" stroke-dasharray="50,30"/>
+          <line x1="${centerX + 220}" y1="${girderBotY}" x2="${centerX + 220}" y2="${hookTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.hatch}" stroke-dasharray="50,30"/>
+
+          <!-- HOOK BLOCK (with sheave visible) -->
+          <rect x="${centerX - g.hookSize/2}" y="${hookTopY}" width="${g.hookSize}" height="${hookBlockH}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}" rx="20"/>
+          <circle cx="${centerX}" cy="${hookTopY + hookBlockH*0.5}" r="${g.hookSize*0.15}" fill="none" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+          <circle cx="${centerX}" cy="${hookTopY + hookBlockH*0.5}" r="${g.hookSize*0.04}" fill="${COLORS.outline}"/>
+
+          <!-- HOOK (proper C-shape) -->
+          <path d="M ${centerX - hookNeckW/2} ${hookBlockBotY}
+                   L ${centerX - hookNeckW/2} ${hookBlockBotY + hookBodyH*0.35}
+                   A ${hookCurveR*0.6} ${hookCurveR*0.6} 0 0 0 ${centerX - hookNeckW/2 - hookCurveR*1.2} ${hookBlockBotY + hookBodyH*0.65}
+                   A ${hookCurveR*0.8} ${hookCurveR*0.8} 0 0 0 ${centerX + hookCurveR*0.3} ${hookBlockBotY + hookBodyH*0.95}
+                   A ${hookCurveR*0.5} ${hookCurveR*0.5} 0 0 0 ${centerX + hookCurveR*0.3 + hookCurveR*0.5} ${hookBlockBotY + hookBodyH*0.65}
+                   L ${centerX + hookCurveR*0.3 + hookCurveR*0.5} ${hookBlockBotY + hookBodyH*0.5}
+                   L ${centerX + hookNeckW/2} ${hookBlockBotY + hookBodyH*0.35}
+                   L ${centerX + hookNeckW/2} ${hookBlockBotY}
+                   Z"
+                fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}" stroke-linejoin="round"/>
+
+          <!-- Safety latch (small line) -->
+          <line x1="${centerX - hookNeckW/2}" y1="${hookBlockBotY + hookBodyH*0.35}" x2="${centerX + hookCurveR*0.3}" y2="${hookBlockBotY + hookBodyH*0.5}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+
+          <!-- Load callout -->
+          <g transform="translate(${centerX + g.hookSize + 400}, ${hookTopY + g.hookSize*0.3})">
+            <rect x="0" y="-250" width="900" height="500" fill="#fff8e1" stroke="${COLORS.construction}" stroke-width="${STROKE.med}" rx="30"/>
+            <text x="450" y="80" text-anchor="middle" font-size="${FONT.label}" fill="${COLORS.construction}" font-family="'Segoe UI'" font-weight="bold">${p.capacity} t</text>
+          </g>
+
+          <!-- Centerline through hook -->
+          <line x1="${centerX}" y1="${colTopY - 1200}" x2="${centerX}" y2="${floorY + 400}" stroke="${COLORS.construction}" stroke-width="${STROKE.hatch}" stroke-dasharray="200,40,10,40"/>
+
+          <!-- DIMENSIONS -->
+          ${dimH(leftRailX, rightRailX, colTopY - 2000, p.span.toLocaleString() + ' mm', 'above')}
+          ${dimH(leftWallX + wallW, leftRailX, colTopY - 900, 'Min ' + g.wallClearance, 'above')}
+          ${dimH(rightRailX, rightWallX, colTopY - 900, 'Min ' + g.wallClearance, 'above')}
+
+          ${dimV(hookTopY + hookBlockH, floorY, rightWallX + wallW + 1500, p.liftHeight.toLocaleString() + ' mm', 'right')}
+          ${dimV(girderTopY, floorY, rightWallX + wallW + 3500, (floorY - girderTopY).toLocaleString() + ' mm', 'right')}
+
+          ${dimH(leftRailX, leftRailX + p.hookL, floorY + 1200, 'Min ' + p.hookL, 'below')}
+          ${dimH(rightRailX - p.hookR, rightRailX, floorY + 1200, 'Min ' + p.hookR, 'below')}
+
+          ${dimV(girderTopY, girderBotY, leftWallX - 1500, g.girderDepth.toString(), 'left')}
+
+          <!-- Floor reference -->
+          <text x="${leftRailX + 500}" y="${floorY - 150}" font-size="${FONT.dim}" fill="#444" font-family="Consolas,monospace">Floor ±0</text>
+
+          <!-- View title -->
+          ${viewTitle(ox + 1200, oy + 1400, 'FRONT ELEVATION')}
+        </g>`;
+    }
+
+    // ============================================================
+    // VIEW 2: END VIEW A-A (cross section)
+    // ============================================================
+    function buildEndView(p, g, ox, oy) {
+      const colTopY = oy + 2500;
+      const girderTopY = colTopY + g.railExtra;
+      const girderBotY = girderTopY + g.girderDepth;
+      const floorY = girderBotY + 500 + p.liftHeight;
+
+      const viewCenterX = ox + 3500;
+      const halfBridge = g.bridgeW / 2;
+
+      const trolleyW = g.trolleyW;
+
+      // End view hook position
+      const hookTopY = girderBotY + 500 + (p.liftHeight * 0.55);
+      const hookBlockH = g.hookSize * 0.4;
+
+      return `
+        <g id="endView">
+          <!-- Floor -->
+          <line x1="${viewCenterX - halfBridge - 2000}" y1="${floorY}" x2="${viewCenterX + halfBridge + 2000}" y2="${floorY}" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+          <rect x="${viewCenterX - halfBridge - 2000}" y="${floorY}" width="${g.bridgeW + 4000}" height="800" fill="url(#floor)"/>
+
+          <!-- Rails (left and right) -->
+          <rect x="${viewCenterX - halfBridge - 120}" y="${colTopY}" width="240" height="${girderBotY - colTopY}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <rect x="${viewCenterX + halfBridge - 120}" y="${colTopY}" width="240" height="${girderBotY - colTopY}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- Girder I-beam cross-section (viewed from end) -->
+          <g transform="translate(${viewCenterX}, ${girderTopY})">
+            <!-- Top flange -->
+            <rect x="${-g.girderWidth/2}" y="0" width="${g.girderWidth}" height="${g.flangeThk}" fill="url(#hatchSteel)" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <!-- Web -->
+            <rect x="${-g.webThk/2}" y="${g.flangeThk}" width="${g.webThk}" height="${g.girderDepth - 2*g.flangeThk}" fill="url(#hatchSteel)" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <!-- Bottom flange -->
+            <rect x="${-g.girderWidth/2}" y="${g.girderDepth - g.flangeThk}" width="${g.girderWidth}" height="${g.flangeThk}" fill="url(#hatchSteel)" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          </g>
+
+          <!-- Trolley over girder (shown as rectangle with wheels) -->
+          <rect x="${viewCenterX - trolleyW/2}" y="${girderTopY - g.trolleyH - g.trolleyWheelR}" width="${trolleyW}" height="${g.trolleyH}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+
+          <!-- Trolley wheels on girder top flange -->
+          <circle cx="${viewCenterX - g.girderWidth/2 - 50}" cy="${girderTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <circle cx="${viewCenterX + g.girderWidth/2 + 50}" cy="${girderTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- Hoist drum visible across trolley -->
+          <circle cx="${viewCenterX}" cy="${girderTopY - g.trolleyH/2 - g.trolleyWheelR}" r="${g.hoistH/2.2}" fill="none" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <line x1="${viewCenterX - g.hoistH/2.2}" y1="${girderTopY - g.trolleyH/2 - g.trolleyWheelR}" x2="${viewCenterX + g.hoistH/2.2}" y2="${girderTopY - g.trolleyH/2 - g.trolleyWheelR}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+
+          <!-- Wire ropes going down -->
+          <line x1="${viewCenterX - 150}" y1="${girderBotY}" x2="${viewCenterX - 150}" y2="${hookTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+          <line x1="${viewCenterX + 150}" y1="${girderBotY}" x2="${viewCenterX + 150}" y2="${hookTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+
+          <!-- Hook block + hook (simplified for this view) -->
+          <rect x="${viewCenterX - g.hookSize*0.35}" y="${hookTopY}" width="${g.hookSize*0.7}" height="${hookBlockH}" fill="#e8ecf0" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}" rx="15"/>
+          <path d="M ${viewCenterX - g.hookSize*0.1} ${hookTopY + hookBlockH}
+                   L ${viewCenterX - g.hookSize*0.1} ${hookTopY + hookBlockH + g.hookSize*0.3}
+                   A ${g.hookSize*0.2} ${g.hookSize*0.2} 0 0 0 ${viewCenterX + g.hookSize*0.1} ${hookTopY + hookBlockH + g.hookSize*0.3}
+                   L ${viewCenterX + g.hookSize*0.1} ${hookTopY + hookBlockH} Z"
+                fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+
+          <!-- Centerline -->
+          <line x1="${viewCenterX}" y1="${colTopY - 500}" x2="${viewCenterX}" y2="${floorY + 300}" stroke="${COLORS.construction}" stroke-width="${STROKE.hatch}" stroke-dasharray="150,30,8,30"/>
+
+          <!-- "Crane End Stop supplied by customer" note -->
+          <text x="${viewCenterX + halfBridge + 300}" y="${girderBotY - 300}" font-size="${FONT.dim * 0.8}" fill="#666" font-family="'Segoe UI'">CRANE END STOP</text>
+          <text x="${viewCenterX + halfBridge + 300}" y="${girderBotY}" font-size="${FONT.dim * 0.8}" fill="#666" font-family="'Segoe UI'">SUPPLIED BY CUSTOMER</text>
+
+          <!-- Dimensions -->
+          ${dimH(viewCenterX - halfBridge, viewCenterX + halfBridge, colTopY - 1200, g.bridgeW + '', 'above')}
+          ${dimH(viewCenterX - g.girderWidth/2, viewCenterX + g.girderWidth/2, girderTopY - 400, g.girderWidth + '', 'above')}
+
+          <!-- View title -->
+          ${viewTitle(ox + 1500, oy + 1400, 'SECTION A-A')}
+        </g>`;
+    }
+
+    // ============================================================
+    // VIEW 3: PLAN (TOP VIEW)
+    // ============================================================
+    function buildPlanView(p, g, ox, oy) {
+      const planTopY = oy + 2000;
+      const spanX1 = ox + 3500;
+      const spanX2 = spanX1 + p.span;
+      const centerX = (spanX1 + spanX2) / 2;
+      const halfBridge = g.bridgeW / 2;
+
+      const trolleyX = centerX - g.trolleyW/2;
+      const trolleyY = planTopY + (g.bridgeW - g.trolleyH) / 2;
+
+      return `
+        <g id="planView">
+          <!-- Rails (long parallel lines) -->
+          <line x1="${spanX1 - g.endTruckL/2}" y1="${planTopY}" x2="${spanX2 + g.endTruckL/2}" y2="${planTopY}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <line x1="${spanX1 - g.endTruckL/2}" y1="${planTopY + g.bridgeW}" x2="${spanX2 + g.endTruckL/2}" y2="${planTopY + g.bridgeW}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- Rail outer lines -->
+          <line x1="${spanX1 - g.endTruckL/2}" y1="${planTopY - 150}" x2="${spanX2 + g.endTruckL/2}" y2="${planTopY - 150}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+          <line x1="${spanX1 - g.endTruckL/2}" y1="${planTopY + g.bridgeW + 150}" x2="${spanX2 + g.endTruckL/2}" y2="${planTopY + g.bridgeW + 150}" stroke="${COLORS.outline}" stroke-width="${STROKE.light}"/>
+
+          <!-- Left End Truck -->
+          <g>
+            <rect x="${spanX1 - g.endTruckL/2}" y="${planTopY - g.endTruckH/2}" width="${g.endTruckL}" height="${g.endTruckH}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+            <rect x="${spanX1 - g.endTruckL/2}" y="${planTopY + g.bridgeW - g.endTruckH/2}" width="${g.endTruckL}" height="${g.endTruckH}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+            <!-- Wheels on left end trucks -->
+            <circle cx="${spanX1 - g.endTruckL/3}" cy="${planTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${spanX1 + g.endTruckL/3}" cy="${planTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${spanX1 - g.endTruckL/3}" cy="${planTopY + g.bridgeW}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${spanX1 + g.endTruckL/3}" cy="${planTopY + g.bridgeW}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          </g>
+
+          <!-- Right End Truck -->
+          <g>
+            <rect x="${spanX2 - g.endTruckL/2}" y="${planTopY - g.endTruckH/2}" width="${g.endTruckL}" height="${g.endTruckH}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+            <rect x="${spanX2 - g.endTruckL/2}" y="${planTopY + g.bridgeW - g.endTruckH/2}" width="${g.endTruckL}" height="${g.endTruckH}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+            <circle cx="${spanX2 - g.endTruckL/3}" cy="${planTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${spanX2 + g.endTruckL/3}" cy="${planTopY}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${spanX2 - g.endTruckL/3}" cy="${planTopY + g.bridgeW}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+            <circle cx="${spanX2 + g.endTruckL/3}" cy="${planTopY + g.bridgeW}" r="${g.trolleyWheelR}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          </g>
+
+          <!-- Bridge Girder (connecting both end trucks, viewed from above) -->
+          <rect x="${spanX1}" y="${planTopY + g.bridgeW/2 - g.girderWidth/2}" width="${p.span}" height="${g.girderWidth}" fill="#d9e2ea" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+          <line x1="${spanX1}" y1="${planTopY + g.bridgeW/2}" x2="${spanX2}" y2="${planTopY + g.bridgeW/2}" stroke="${COLORS.outline}" stroke-width="${STROKE.hatch}" stroke-dasharray="100,60"/>
+
+          <!-- Trolley on top of girder -->
+          <rect x="${trolleyX}" y="${trolleyY}" width="${g.trolleyW}" height="${g.trolleyH + 200}" fill="#f4f6f8" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+          <!-- Trolley wheels on both sides -->
+          <circle cx="${trolleyX + 350}" cy="${trolleyY + 100}" r="${g.trolleyWheelR*0.7}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <circle cx="${trolleyX + g.trolleyW - 350}" cy="${trolleyY + 100}" r="${g.trolleyWheelR*0.7}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <circle cx="${trolleyX + 350}" cy="${trolleyY + g.trolleyH + 100}" r="${g.trolleyWheelR*0.7}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <circle cx="${trolleyX + g.trolleyW - 350}" cy="${trolleyY + g.trolleyH + 100}" r="${g.trolleyWheelR*0.7}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- Hook center mark (cross-hair) -->
+          <circle cx="${centerX}" cy="${planTopY + g.bridgeW/2}" r="200" fill="none" stroke="${COLORS.construction}" stroke-width="${STROKE.med}"/>
+          <line x1="${centerX - 300}" y1="${planTopY + g.bridgeW/2}" x2="${centerX + 300}" y2="${planTopY + g.bridgeW/2}" stroke="${COLORS.construction}" stroke-width="${STROKE.hatch}"/>
+          <line x1="${centerX}" y1="${planTopY + g.bridgeW/2 - 300}" x2="${centerX}" y2="${planTopY + g.bridgeW/2 + 300}" stroke="${COLORS.construction}" stroke-width="${STROKE.hatch}"/>
+
+          <!-- Centerlines along rails -->
+          <line x1="${spanX1 - g.endTruckL/2 - 500}" y1="${planTopY}" x2="${spanX2 + g.endTruckL/2 + 500}" y2="${planTopY}" stroke="${COLORS.construction}" stroke-width="${STROKE.hatch}" stroke-dasharray="200,40,8,40" opacity="0.6"/>
+          <line x1="${spanX1 - g.endTruckL/2 - 500}" y1="${planTopY + g.bridgeW}" x2="${spanX2 + g.endTruckL/2 + 500}" y2="${planTopY + g.bridgeW}" stroke="${COLORS.construction}" stroke-width="${STROKE.hatch}" stroke-dasharray="200,40,8,40" opacity="0.6"/>
+
+          <!-- Dimensions -->
+          ${dimH(spanX1 - g.endTruckL/2, spanX2 + g.endTruckL/2, planTopY - 1600, (p.span + g.endTruckL).toLocaleString(), 'above')}
+          ${dimV(planTopY, planTopY + g.bridgeW, spanX1 - g.endTruckL/2 - 2000, g.bridgeW + '', 'left')}
+
+          <!-- Max static wheel load label -->
+          <text x="${spanX2 + g.endTruckL/2 + 300}" y="${planTopY - 300}" font-size="${FONT.dim}" fill="${COLORS.construction}" font-family="Consolas,monospace" font-weight="bold">MAX STATIC WHEEL LOAD</text>
+          <text x="${spanX2 + g.endTruckL/2 + 300}" y="${planTopY + 100}" font-size="${FONT.label}" fill="${COLORS.construction}" font-family="Consolas,monospace" font-weight="bold">${g.wheelLoad} kN</text>
+
+          <!-- View title -->
+          ${viewTitle(ox + 1200, oy + 1000, 'PLAN VIEW (TOP)')}
+        </g>`;
+    }
+
+    // ============================================================
+    // TECHNICAL DATA BOX
+    // ============================================================
+    function buildDataBox(p, g, ox, oy, w, h) {
+      const rows = [
+        ['LOAD',            p.capacity + ' t'],
+        ['SPAN',            p.span.toLocaleString() + ' mm'],
+        ['LIFTING HEIGHT',  p.liftHeight.toLocaleString() + ' mm'],
+        ['HOIST GROUP',     p.femGroup || 'M5'],
+        ['HOOK APP. L',     'Min ' + p.hookL + ' mm'],
+        ['HOOK APP. R',     'Min ' + p.hookR + ' mm'],
+        ['GIRDER DEPTH',    g.girderDepth + ' mm (est.)'],
+        ['GIRDER WIDTH',    g.girderWidth + ' mm (est.)'],
+        ['BRIDGE WIDTH',    g.bridgeW + ' mm (est.)'],
+        ['TROLLEY SIZE',    g.trolleyW + ' × ' + g.trolleyH + ' mm'],
+        ['HOOK BLOCK',      g.hookSize + ' mm'],
+        ['CRANE WEIGHT',    '≈ ' + g.craneWeight + ' t (est.)'],
+        ['WHEEL LOAD',      g.wheelLoad + ' kN (est.)'],
+        ['POWER SUPPLY',    '380 V / 50 Hz / 3 PH']
+      ];
+      const headerH = 700;
+      const rowH = (h - headerH - 200) / rows.length;
+      return `
+        <g id="dataBox">
+          <rect x="${ox}" y="${oy}" width="${w}" height="${h}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <rect x="${ox}" y="${oy}" width="${w}" height="${headerH}" fill="${COLORS.dim}"/>
+          <text x="${ox + w/2}" y="${oy + headerH * 0.7}" text-anchor="middle" font-size="${FONT.header}" fill="#fff" font-family="'Segoe UI'" font-weight="bold" letter-spacing="4">TECHNICAL DATA</text>
+          ${rows.map((r, i) => `
+            <text x="${ox + 300}" y="${oy + headerH + 300 + i * rowH}" font-size="${FONT.dim}" fill="#555" font-family="Consolas,monospace">${r[0]}</text>
+            <text x="${ox + w - 300}" y="${oy + headerH + 300 + i * rowH}" text-anchor="end" font-size="${FONT.dim}" fill="${COLORS.outline}" font-family="Consolas,monospace" font-weight="bold">${r[1]}</text>
+            <line x1="${ox + 300}" y1="${oy + headerH + 400 + i * rowH}" x2="${ox + w - 300}" y2="${oy + headerH + 400 + i * rowH}" stroke="#eee" stroke-width="${STROKE.hatch}"/>
+          `).join('')}
+        </g>`;
+    }
+
+    // ============================================================
+    // TITLE BLOCK (bottom strip, engineering style)
+    // ============================================================
+    function buildTitleBlock(p, g, ox, oy, w, h) {
+      const col1 = ox;
+      const col2 = ox + w * 0.35;
+      const col3 = ox + w * 0.55;
+      const col4 = ox + w * 0.75;
+      const col5 = ox + w * 0.88;
+      const today = new Date().toISOString().slice(0, 10);
+      return `
+        <g id="titleBlock">
+          <!-- Outer frame -->
+          <rect x="${ox}" y="${oy}" width="${w}" height="${h}" fill="#fff" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+          <!-- Vertical dividers -->
+          <line x1="${col2}" y1="${oy}" x2="${col2}" y2="${oy + h}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <line x1="${col3}" y1="${oy}" x2="${col3}" y2="${oy + h}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <line x1="${col4}" y1="${oy}" x2="${col4}" y2="${oy + h}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+          <line x1="${col5}" y1="${oy}" x2="${col5}" y2="${oy + h}" stroke="${COLORS.outline}" stroke-width="${STROKE.med}"/>
+
+          <!-- Design name block -->
+          <text x="${col1 + 200}" y="${oy + 400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">PROJECT / DESIGN NAME</text>
+          <text x="${col1 + 200}" y="${oy + 1100}" font-size="${FONT.title * 1.4}" fill="${COLORS.outline}" font-family="'Segoe UI'" font-weight="bold">${p.name || 'Untitled'}</text>
+          <text x="${col1 + 200}" y="${oy + 1600}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">Single Girder EOT · Capacity ${p.capacity}t × Span ${(p.span/1000)}m</text>
+
+          <!-- Drawn by block -->
+          <text x="${col2 + 200}" y="${oy + 400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">DRAWN BY</text>
+          <text x="${col2 + 200}" y="${oy + 900}" font-size="${FONT.title}" fill="${COLORS.outline}" font-family="'Segoe UI'" font-weight="bold">Asad Ali</text>
+          <text x="${col2 + 200}" y="${oy + 1400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">CHECKED BY</text>
+          <text x="${col2 + 200}" y="${oy + 1800}" font-size="${FONT.dim}" fill="#999" font-family="'Segoe UI'">—</text>
+
+          <!-- Date / Scale block -->
+          <text x="${col3 + 200}" y="${oy + 400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">DATE</text>
+          <text x="${col3 + 200}" y="${oy + 900}" font-size="${FONT.title}" fill="${COLORS.outline}" font-family="Consolas,monospace" font-weight="bold">${today}</text>
+          <text x="${col3 + 200}" y="${oy + 1400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">SCALE</text>
+          <text x="${col3 + 200}" y="${oy + 1800}" font-size="${FONT.dim}" fill="${COLORS.outline}" font-family="Consolas,monospace">NOT TO SCALE</text>
+
+          <!-- Material / Units block -->
+          <text x="${col4 + 200}" y="${oy + 400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">UNITS</text>
+          <text x="${col4 + 200}" y="${oy + 900}" font-size="${FONT.title}" fill="${COLORS.outline}" font-family="Consolas,monospace" font-weight="bold">mm</text>
+          <text x="${col4 + 200}" y="${oy + 1400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">STANDARD</text>
+          <text x="${col4 + 200}" y="${oy + 1800}" font-size="${FONT.dim}" fill="${COLORS.outline}" font-family="Consolas,monospace">FEM / ISO</text>
+
+          <!-- Drawing no block -->
+          <text x="${col5 + 200}" y="${oy + 400}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">DWG NO.</text>
+          <text x="${col5 + 200}" y="${oy + 1100}" font-size="${FONT.header}" fill="${COLORS.dim}" font-family="Consolas,monospace" font-weight="bold">CRN-${String(Math.abs(hashCode(p.name || 'x'))).padStart(3, '0').slice(0, 3)}</text>
+          <text x="${col5 + 200}" y="${oy + 1700}" font-size="${FONT.dim}" fill="#666" font-family="'Segoe UI'">REV: <tspan fill="${COLORS.outline}" font-weight="bold">01</tspan></text>
+
+          <!-- Company name at top -->
+          <text x="${ox + w/2}" y="${oy - 200}" text-anchor="middle" font-size="${FONT.label}" fill="#999" font-family="'Segoe UI'" letter-spacing="8">MODERN CRANE CO · ENGINEERING DRAWING</text>
+        </g>`;
+    }
+
+    function hashCode(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = (h << 5) - h + str.charCodeAt(i);
+      return h;
+    }
+
+    // ============================================================
+    // MAIN ASSEMBLY — positions all views on canvas
+    // ============================================================
+    function buildFullSVG(p, g) {
+      // View sizes (in mm within the canvas coordinate system)
+      const frontViewW = p.span + 2 * (700 + g.wallClearance) + 10000;  // includes dim space on right
+      const frontViewH = p.liftHeight + g.girderDepth + g.railExtra + 5500;
+
+      const endViewW = g.bridgeW + 5000;
+      const endViewH = frontViewH;
+
+      const planViewW = frontViewW;
+      const planViewH = g.bridgeW + g.endTruckH + 4000;
+
+      const dataBoxW = endViewW;
+      const dataBoxH = planViewH;
+
+      const titleBlockH = 2500;
+
+      const PAD = 2000;
+      const GAP = 2500;
+
+      const contentW = frontViewW + GAP + endViewW;
+      const contentH = frontViewH + GAP + planViewH + GAP + titleBlockH;
+
+      const borderX = PAD;
+      const borderY = PAD;
+      const borderW = contentW;
+      const borderH = contentH;
+
+      const totalW = borderX + borderW + PAD;
+      const totalH = borderY + borderH + PAD;
+
+      // Positions
+      const fvX = borderX, fvY = borderY;
+      const evX = borderX + frontViewW + GAP, evY = borderY;
+      const pvX = borderX, pvY = borderY + frontViewH + GAP;
+      const dbX = borderX + frontViewW + GAP, dbY = borderY + frontViewH + GAP;
+      const tbX = borderX, tbY = borderY + frontViewH + GAP + planViewH + GAP;
+      const tbW = contentW;
+
+      return `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" preserveAspectRatio="xMidYMid meet" id="craneSVG">
+  <defs>
+    <pattern id="brick" width="800" height="400" patternUnits="userSpaceOnUse">
+      <rect width="800" height="400" fill="${COLORS.wall}"/>
+      <line x1="0" y1="200" x2="800" y2="200" stroke="${COLORS.wallLine}" stroke-width="12"/>
+      <line x1="0" y1="0" x2="0" y2="400" stroke="${COLORS.wallLine}" stroke-width="12"/>
+      <line x1="800" y1="0" x2="800" y2="400" stroke="${COLORS.wallLine}" stroke-width="12"/>
+      <line x1="400" y1="0" x2="400" y2="200" stroke="${COLORS.wallLine}" stroke-width="12"/>
+      <line x1="200" y1="200" x2="200" y2="400" stroke="${COLORS.wallLine}" stroke-width="12"/>
+      <line x1="600" y1="200" x2="600" y2="400" stroke="${COLORS.wallLine}" stroke-width="12"/>
+    </pattern>
+    <pattern id="floor" width="250" height="250" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="250" stroke="${COLORS.floor}" stroke-width="14"/>
+    </pattern>
+    <pattern id="hatchSteel" width="150" height="150" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="150" height="150" fill="#f0f4f8"/>
+      <line x1="0" y1="0" x2="0" y2="150" stroke="${COLORS.outline}" stroke-width="10"/>
+    </pattern>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse" markerUnits="strokeWidth">
+      <path d="M0,0 L10,5 L0,10 L2,5 z" fill="${COLORS.dim}"/>
+    </marker>
+  </defs>
+
+  <!-- Paper background -->
+  <rect x="0" y="0" width="${totalW}" height="${totalH}" fill="#fffef7"/>
+
+  <!-- Drawing border (double line) -->
+  <rect x="${borderX}" y="${borderY}" width="${borderW}" height="${borderH}" fill="none" stroke="${COLORS.outline}" stroke-width="${STROKE.heavy}"/>
+  <rect x="${borderX + 200}" y="${borderY + 200}" width="${borderW - 400}" height="${borderH - 400}" fill="none" stroke="${COLORS.outline}" stroke-width="${STROKE.hatch}"/>
+
+  ${buildFrontView(p, g, fvX, fvY)}
+  ${buildEndView(p, g, evX, evY)}
+  ${buildPlanView(p, g, pvX, pvY)}
+  ${buildDataBox(p, g, dbX + 300, dbY + 300, dataBoxW - 600, dataBoxH - 600)}
+  ${buildTitleBlock(p, g, tbX + 300, tbY + 500, tbW - 600, titleBlockH - 700)}
+</svg>`;
+    }
+
+    // ============================================================
+    // RENDER + EVENTS
+    // ============================================================
+    function getParams() {
+      return {
+        name:       document.getElementById('name').value.trim(),
+        capacity:   +document.getElementById('capacity').value,
+        span:       +document.getElementById('span').value,
+        liftHeight: +document.getElementById('liftHeight').value,
+        hookL:      +document.getElementById('hookL').value,
+        hookR:      +document.getElementById('hookR').value,
+        femGroup:   document.getElementById('femGroup').value
+      };
+    }
+
+    function validate(p) {
+      if (!p.name)                           return 'Design name required';
+      if (p.capacity < 1 || p.capacity > 50) return 'Capacity must be 1–50 tons';
+      if (p.span < 5000 || p.span > 40000)   return 'Span must be 5 000–40 000 mm';
+      if (p.liftHeight < 3000)               return 'Lift height must be ≥ 3 000 mm';
+      if (p.hookL + p.hookR > p.span * 0.6)  return 'Hook approaches too large for span';
+      return null;
+    }
+
+    function render() {
+      const p = getParams();
+      const err = validate(p);
+      const status = document.getElementById('status');
+      if (err) { status.className = 'status err'; status.textContent = '❌ ' + err; return; }
+      status.className = 'status'; status.textContent = `✅ Valid · rendered ${new Date().toLocaleTimeString()}`;
+
+      const g = calcGeometry(p);
+      document.getElementById('derivedInfo').innerHTML =
+        `Girder depth: <b>${g.girderDepth}</b> mm<br>` +
+        `Girder width: <b>${g.girderWidth}</b> mm<br>` +
+        `Bridge width: <b>${g.bridgeW}</b> mm<br>` +
+        `Trolley: <b>${g.trolleyW}</b> × ${g.trolleyH} mm<br>` +
+        `Hook block: <b>${g.hookSize}</b> mm<br>` +
+        `Crane weight: <b>${g.craneWeight}</b> t (est.)<br>` +
+        `Wheel load: <b>${g.wheelLoad}</b> kN (est.)`;
+
+      document.getElementById('drawingNo').textContent = 'CRN-' + String(Math.abs(hashCode(p.name))).padStart(3, '0').slice(0, 3);
+      document.getElementById('svgContainer').innerHTML = buildFullSVG(p, g);
+    }
+
+    // Zoom
+    let currentZoom = 1;
+    function zoom(factor) {
+      currentZoom = Math.max(0.3, Math.min(3, currentZoom * factor));
+      applyZoom();
+    }
+    function resetZoom() { currentZoom = 1; applyZoom(); }
+    function applyZoom() {
+      const svg = document.querySelector('#craneSVG');
+      if (svg) { svg.style.transform = `scale(${currentZoom})`; }
+      document.getElementById('zoomLabel').textContent = Math.round(currentZoom * 100) + '%';
+    }
+
+    // Download SVG
+    function downloadSVG() {
+      const svg = document.querySelector('#craneSVG');
+      if (!svg) return;
+      const blob = new Blob([svg.outerHTML], { type: 'image/svg+xml' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (getParams().name || 'crane') + '.svg';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Presets
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const preset = PRESETS[btn.dataset.preset];
+        if (!preset) return;
+        for (const k in preset) {
+          const el = document.getElementById(k);
+          if (el) el.value = preset[k];
+        }
+        render();
+      });
+    });
+
+    document.querySelectorAll('input, select').forEach(el => el.addEventListener('input', render));
+    window.addEventListener('load', render);
+  </script>
+</body>
+</html>
