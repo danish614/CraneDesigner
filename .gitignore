@@ -1,0 +1,30 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# SQLite sidecar files. The seeded crane.db itself is committed.
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Editors
+.idea/
+.vscode/
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Logs
+*.log
+
+# Client brief, not mine to publish
+Take Home Assignment.pdf
