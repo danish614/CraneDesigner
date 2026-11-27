@@ -1,0 +1,194 @@
+@{
+    Layout = null;
+    ViewData["Title"] = "Crane Designer";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Crane Designer</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/crane-designer.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="cd-app">
+        <div class="cd-navrail">
+            <div class="cd-navrail-logo" title="Crane Designer">CD</div>
+            <button type="button" class="cd-navrail-btn active" data-panel="workspace" title="Workspace">
+                <span class="icon">&#9776;</span>
+            </button>
+            <button type="button" class="cd-navrail-btn active" data-panel="properties" title="Properties">
+                <span class="icon">&#9881;</span>
+            </button>
+            <button type="button" class="cd-navrail-btn" data-panel="output" title="Output">
+                <span class="icon">&#8595;</span>
+            </button>
+            <div class="cd-navrail-spacer"></div>
+            <a href="/swagger" target="_blank" rel="noopener" class="cd-navrail-btn" title="API Docs">
+                <span class="icon">API</span>
+            </a>
+        </div>
+
+        <aside class="cd-side cd-side-left" id="panel-workspace">
+            <div class="cd-side-head">
+                <h3>WORKSPACE</h3>
+                <button type="button" class="cd-close" aria-label="Close" data-close="workspace">&times;</button>
+            </div>
+            <div class="cd-side-body">
+                <button type="button" id="btnNew" class="btn btn-primary btn-sm w-100 cd-newbtn">
+                    <span class="me-1">+</span> New Design
+                </button>
+                <div class="cd-search">
+                    <input type="text" id="searchBox" class="form-control form-control-sm" placeholder="Search by name" autocomplete="off" />
+                </div>
+                <div class="cd-section-label">SAVED DESIGNS</div>
+                <ul id="designsList" class="cd-designs"></ul>
+                <div id="designsEmpty" class="cd-empty" hidden>No designs yet. Click New Design to start.</div>
+            </div>
+        </aside>
+
+        <aside class="cd-side cd-side-left hidden" id="panel-output">
+            <div class="cd-side-head">
+                <h3>OUTPUT</h3>
+                <button type="button" class="cd-close" aria-label="Close" data-close="output">&times;</button>
+            </div>
+            <div class="cd-side-body">
+                <div class="cd-section-label">DOWNLOAD</div>
+                <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-2" id="btnDownloadSvg">Download SVG</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-2" id="btnDownloadDxf" disabled>Download DXF (AutoCAD)</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm w-100 mb-2" id="btnPrint">Print</button>
+
+                <div class="cd-section-label mt-3">VIEW OPTIONS</div>
+                <label class="cd-toggle">
+                    <input type="checkbox" id="chkDimensions" checked />
+                    <span>Show dimensions</span>
+                </label>
+                <label class="cd-toggle">
+                    <input type="checkbox" id="chkTitleBlock" checked />
+                    <span>Show title block</span>
+                </label>
+                <label class="cd-toggle">
+                    <input type="checkbox" id="chkGrid" />
+                    <span>Show grid</span>
+                </label>
+
+                <div class="cd-section-label mt-3">ABOUT</div>
+                <div class="cd-about">
+                    <div><strong>Author</strong></div>
+                    <div class="text-muted">Danish Ilyas</div>
+                    <div class="mt-2"><strong>Version</strong></div>
+                    <div class="text-muted">0.9.0</div>
+                </div>
+            </div>
+        </aside>
+
+        <main class="cd-viewer">
+            <button type="button" class="cd-edge-toggle cd-edge-toggle-left" id="toggleLeftPanel" title="Toggle left panel" aria-label="Toggle left panel">
+                <span class="cd-chev">&lsaquo;</span>
+            </button>
+            <button type="button" class="cd-edge-toggle cd-edge-toggle-right" id="toggleRightPanel" title="Toggle right panel" aria-label="Toggle right panel">
+                <span class="cd-chev">&rsaquo;</span>
+            </button>
+            <div class="cd-topbar">
+                <div class="cd-topbar-left">
+                    <div class="cd-title">
+                        <span id="designTitle">Untitled Design</span>
+                        <span id="statusBadge" class="cd-status cd-status-new">Unsaved</span>
+                    </div>
+                    <div class="cd-subtitle">DWG <strong id="dwgNo">CRN-NEW</strong> &nbsp;&middot;&nbsp; Single Girder EOT Crane</div>
+                </div>
+                <div class="cd-topbar-tools">
+                    <button type="button" class="cd-tool" id="btnZoomOut" title="Zoom Out">&minus;</button>
+                    <span id="zoomLabel" class="cd-zoomlabel">100%</span>
+                    <button type="button" class="cd-tool" id="btnZoomIn" title="Zoom In">+</button>
+                    <button type="button" class="cd-tool" id="btnFit" title="Fit">Fit</button>
+                    <span class="cd-divider"></span>
+                    <button type="button" class="cd-tool cd-primary" id="btnSave">Save</button>
+                    <button type="button" class="cd-tool cd-danger" id="btnDelete" disabled>Delete</button>
+                </div>
+            </div>
+            <div id="drawingViewport" class="cd-viewport">
+                <div id="svgContainer" class="cd-svg-wrap"></div>
+            </div>
+        </main>
+
+        <aside class="cd-side cd-side-right" id="panel-properties">
+            <div class="cd-side-head">
+                <h3>PROPERTIES</h3>
+                <button type="button" class="cd-close" aria-label="Close" data-close="properties">&times;</button>
+            </div>
+            <div class="cd-side-body">
+                <form id="designForm" autocomplete="off" novalidate>
+                    <div class="cd-field">
+                        <label for="fName">Design Name</label>
+                        <input type="text" id="fName" class="form-control form-control-sm" maxlength="200" required />
+                    </div>
+
+                    <div class="cd-grid-2">
+                        <div class="cd-field">
+                            <label for="fCapacity">Capacity (t)</label>
+                            <input type="number" id="fCapacity" class="form-control form-control-sm" min="1" max="50" step="1" required />
+                        </div>
+                        <div class="cd-field">
+                            <label for="fFem">FEM Group</label>
+                            <select id="fFem" class="form-select form-select-sm">
+                                <option value="M4">M4 (Light)</option>
+                                <option value="M5" selected>M5 (Standard)</option>
+                                <option value="M6">M6 (Heavy)</option>
+                                <option value="M7">M7 (Severe)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="cd-field">
+                        <label for="fSpan">Span (mm)</label>
+                        <input type="number" id="fSpan" class="form-control form-control-sm" min="5000" max="40000" step="500" required />
+                        <small class="cd-hint">5 000 to 40 000</small>
+                    </div>
+
+                    <div class="cd-field">
+                        <label for="fLift">Lifting Height (mm)</label>
+                        <input type="number" id="fLift" class="form-control form-control-sm" min="3000" max="20000" step="100" required />
+                        <small class="cd-hint">3 000 to 20 000</small>
+                    </div>
+
+                    <div class="cd-grid-2">
+                        <div class="cd-field">
+                            <label for="fHookL">Hook App. L</label>
+                            <input type="number" id="fHookL" class="form-control form-control-sm" min="500" max="3000" step="10" required />
+                        </div>
+                        <div class="cd-field">
+                            <label for="fHookR">Hook App. R</label>
+                            <input type="number" id="fHookR" class="form-control form-control-sm" min="500" max="3000" step="10" required />
+                        </div>
+                    </div>
+
+                    <div class="cd-field">
+                        <label for="fNotes">Notes</label>
+                        <textarea id="fNotes" class="form-control form-control-sm" rows="2" maxlength="1000"></textarea>
+                    </div>
+
+                    <div id="formErrors" class="cd-errors" hidden></div>
+
+                    <div class="cd-form-actions">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btnReset">Reset</button>
+                    </div>
+                </form>
+
+                <div class="cd-section-label mt-3">DERIVED DIMENSIONS</div>
+                <div id="derivedTable" class="cd-derived"></div>
+            </div>
+        </aside>
+
+        <div id="toastContainer" class="cd-toasts" aria-live="polite" aria-atomic="true"></div>
+    </div>
+
+    <div id="appLoader" class="cd-loader" role="status" aria-live="polite">
+        <div class="cd-loader-spinner"></div>
+        <div id="appLoaderText" class="cd-loader-text">Loading</div>
+    </div>
+
+    <script src="~/js/crane-designer.js" asp-append-version="true"></script>
+</body>
+</html>
